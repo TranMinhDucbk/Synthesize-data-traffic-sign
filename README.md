@@ -1,100 +1,68 @@
-Traffic Light Detection and OCR (code and detail in dataset folder)
+# Synthesize data – Vietnamese traffic signs (YOLO)
 
 Duc Tran
 
+Sinh dữ liệu tổng hợp để train YOLO (mọi phiên bản) phát hiện biển báo giao thông Việt Nam:
+dán ảnh biển báo đã tách nền lên ảnh/video đường phố và tự tạo nhãn YOLO + `data.yaml`.
 
+## Cấu trúc thư mục
 
-Create synthetic data for training (data for training YOLO model (object detection))
+```
+Synthesize-data-traffic-sign/
+├── background/          # Ảnh nền (.jpg/.png) — hoặc video (.mp4/.avi) cho generatevideo.py
+├── sign/                # Mỗi folder con = 1 class, chứa ảnh biển (nên là PNG nền trong suốt)
+│   ├── 101 - duong_cam/
+│   └── ...
+├── classes.txt          # Tự tạo lần đầu chạy — cố định ID class, đừng xóa sau khi đã train
+├── synth_utils.py       # Hàm dùng chung
+├── generatepicture.py   # Sinh ảnh + nhãn
+└── generatevideo.py     # Sinh video + (tùy chọn) ảnh + nhãn từ video
+```
 
-Step 1: Preparing 
+Ảnh biển nên chụp/lấy ở nhiều góc. Ảnh không có kênh trong suốt (JPG) được tự xóa phần nền trắng
+nối với mép ảnh; phần trắng bên trong biển được giữ nguyên.
 
+## Cài đặt
 
+```bash
+pip install -r requirements.txt
+```
 
-Create folder including a smaller folder with picture of the object that is needed to be detected , and that picture has to be removed background and captured in every angle(if possible), and a folder with background. For example, with detecting sign.
+## Sinh ảnh
 
+```bash
+python generatepicture.py                          # menu chọn chế độ
+python generatepicture.py --mode trainval          # train + val (mặc định 10000 ảnh, 80/20)
+python generatepicture.py --mode test              # test (10% số ảnh)
+python generatepicture.py --mode trainval --num 2000 --seed 42 --out my_dataset
+```
 
+Các tham số khác (tỉ lệ class ưu tiên, kích thước biển, augmentation, mức chồng lấn tối đa...)
+chỉnh ở đầu file `generatepicture.py`.
 
+Augmentation: sáng/tối, tương phản, xoay, méo phối cảnh, làm mờ (Gaussian/motion) sau khi resize,
+khớp độ sáng với nền, nhiễu, nén JPEG ngẫu nhiên. Các biển không che nhau quá `MAX_OVERLAP`.
+Bounding box được tính sát theo phần biển thực sự hiển thị.
 
+## Sinh từ video
 
-open the folder and add smaller folders
+Đặt video vào `background/` rồi chạy:
 
+```bash
+python generatevideo.py              # video kết quả + ảnh có nhãn trong dataset_from_video/
+python generatevideo.py --no-dataset # chỉ xuất video
+```
 
+## Train
 
-Inside the background folder, collect picture from online or take picture of real life
+```bash
+yolo detect train data=dataset_final_clean_priority/data.yaml model=yolo11n.pt imgsz=640
+```
 
-Background picture
+## Lưu ý
 
-
-
-The remaining Folder includes object + label(in this situation : sign)
-
-
-
-
-
-Step 2 : Code by python 
-
-Using python to generate picture ( you can select from 2 options including test file and train file) for yolov11 
-
-Import libraries
-
-Create parameter including : blur, brightness, rotation angle, split, number of images
-
-Create functions including :auto remove bg, clear edges, rotation, augmentation ( blur, bright, rotation), overlay, managing dataset.
-
-Main : create picture in folder, creat yaml file.
-
-Settings:
-
-func1 : choose priorities class
-
-PRIORITY_CLASSES = ['bien_can_doc_theo_cot', 'bien_can_doc_theo_hang', 'bien_can_doc_1_o' , 'bien_can_doc_theo_hang_khong_mui_ten', 'bien_1_mui_ten_1_o']
-PRIORITY_RATIO = 0.15
-
-func 2: create number
-NUM_IMAGES_TO_GENERATE = 10000     # Tổng số ảnh muốn tạo
-TRAIN_VAL_SPLIT_RATIO = 0.8     # 80% Train, 20% Val
-MIN_OBJECTS_PER_IMAGE = 2
-MAX_OBJECTS_PER_IMAGE = 5
-MIN_SCALE = 0.05                # 5% chiều cao ảnh nền
-MAX_SCALE = 0.2                 # 20% chiều cao ảnh nền
-
-func3: augmentation
-OBJECT_AUG_CHANCE = 0.7         
-MAX_BLUR_KERNEL = 5            
-MIN_BRIGHTNESS = 0.7
-MAX_BRIGHTNESS = 1.3
-MAX_ROTATION_ANGLE = 15         
-MIN_CONTRAST = 0.5  # 0.5 là giảm tương phản (ảnh nhờ nhờ, sương mù)
-MAX_CONTRAST = 1.5  # 1.5 là tăng tương phản (ảnh gắt)
-
-func4: draw pic
-CLEAN_EDGES = True              
-ERODE_ITERS = 1                 
-
-
-
-Link code: download to see more (or you can see it in gg drive)
-
-https://drive.google.com/file/d/1kfGQksJQsFioylAkDy-x-L6mSO68lHnb/view?usp=sharing
-
-TARGET
-
-
-
-When using this code you have to change the link to your folder , and change the parameter to meet your requirement. In the picture is the thing you have to change to fit with your device:
-
-Here is my folder structure:
-
-
-
-File yaml creating here is suitable for all yolo versions
-
-
-
-Step 3 : Training online or offline.
-
-
-
-NOTE: if you use code generatevideo you have to change your background from picture (.jpg, .png,..) to video (.mp4, .avi,...
-
+- Thêm class mới: chỉ cần tạo folder trong `sign/`, class mới được thêm vào CUỐI `classes.txt`
+  nên ID các class cũ không đổi.
+- Train/val/test sinh ra dùng chung ảnh nền và ảnh biển, nên mAP trên đó sẽ cao hơn thực tế.
+  Hãy đánh giá cuối cùng trên ảnh đường phố thật có gán nhãn.
+- Nên trộn thêm ảnh thật vào tập train để giảm khác biệt giữa ảnh tổng hợp và ảnh thật.
